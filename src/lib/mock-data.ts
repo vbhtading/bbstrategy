@@ -20,4 +20,5 @@ export const POPULAR_STOCKS = [
     { ticker: "ADBE", name: "Adobe Inc." },
     { ticker: "CRM", name: "Salesforce, Inc." },
     { ticker: "NFLX", name: "Netflix, Inc." },
+    { ticker: "ICICIBANK.NS", name: "ICICI Bank Limited" },
 ];
