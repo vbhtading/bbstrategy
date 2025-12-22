@@ -29,7 +29,6 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { MOCK_STOCKS } from "@/lib/mock-data";
 import { calculateBollingerBands, determineTrend } from "@/lib/bollinger";
-import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 import { Skeleton } from "./ui/skeleton";
 
 interface StockCardProps {
@@ -79,32 +78,50 @@ const TIMEFRAME_PERIODS: Record<Timeframe, number> = {
   monthly: 5,
 };
 
-export function StockCard({ ticker, onRemove }: StockCardProps) {
-  const [timeframe, setTimeframe] = React.useState<Timeframe>("daily");
-  const [stock, setStock] = React.useState<StockInfo | null>(null);
+type AllTrends = {
+    daily: TrendStatus;
+    weekly: TrendStatus;
+    monthly: TrendStatus;
+}
 
+export function StockCard({ ticker, onRemove }: StockCardProps) {
+  const [stock, setStock] = React.useState<StockInfo | null>(null);
+  const [allTrends, setAllTrends] = React.useState<AllTrends | null>(null);
+  
   React.useEffect(() => {
     const stockData = MOCK_STOCKS[ticker];
     if (!stockData) {
       setStock(null);
       return;
     }
-    const history = stockData.history[timeframe];
-    const currentPrice = history[history.length - 1];
-    const period = TIMEFRAME_PERIODS[timeframe];
-    
-    const bands = calculateBollingerBands(history, period);
-    const status = determineTrend(currentPrice, bands);
 
+    const trends: Partial<AllTrends> = {};
+    const timeframes: Timeframe[] = ['daily', 'weekly', 'monthly'];
+    
+    timeframes.forEach(tf => {
+        const history = stockData.history[tf];
+        const currentPrice = history[history.length - 1];
+        const period = TIMEFRAME_PERIODS[tf];
+        const bands = calculateBollingerBands(history, period);
+        trends[tf] = determineTrend(currentPrice, bands);
+    });
+
+    setAllTrends(trends as AllTrends);
+    
+    // For main display, we'll use daily timeframe
+    const dailyHistory = stockData.history.daily;
+    const dailyPrice = dailyHistory[dailyHistory.length -1];
+    const dailyBands = calculateBollingerBands(dailyHistory, TIMEFRAME_PERIODS.daily);
+    
     setStock({
         ticker,
         name: stockData.name,
-        price: currentPrice,
-        bands,
-        status,
-        priceHistory: history,
+        price: dailyPrice,
+        bands: dailyBands,
+        status: trends.daily as TrendStatus,
+        priceHistory: dailyHistory,
     });
-  }, [ticker, timeframe]);
+  }, [ticker]);
 
 
   const formatCurrency = (value: number) =>
@@ -113,7 +130,7 @@ export function StockCard({ ticker, onRemove }: StockCardProps) {
       currency: "USD",
     }).format(value);
 
-  if (!stock) {
+  if (!stock || !allTrends) {
     return (
         <Card className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-sm transition-all duration-300 hover:shadow-lg p-4">
             <Skeleton className="h-6 w-20" />
@@ -132,12 +149,12 @@ export function StockCard({ ticker, onRemove }: StockCardProps) {
     )
   }
 
-  const config = statusConfig[stock.status] || statusConfig["N/A"];
-  
   const chartData = stock.priceHistory.slice(-30).map((price, index) => ({
     name: `Day ${index + 1}`,
     price,
   }));
+
+  const timeframes: Timeframe[] = ['daily', 'weekly', 'monthly'];
 
   return (
     <Card className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-sm transition-all duration-300 hover:shadow-lg">
@@ -146,33 +163,24 @@ export function StockCard({ ticker, onRemove }: StockCardProps) {
           <CardTitle className="text-xl font-bold">{stock.ticker}</CardTitle>
           <CardDescription className="text-sm">{stock.name}</CardDescription>
         </div>
-        <Tabs
-            value={timeframe}
-            onValueChange={(value) => setTimeframe(value as Timeframe)}
-            className="w-auto"
-          >
-            <TabsList className="grid w-full grid-cols-3 h-8 text-xs">
-              <TabsTrigger value="daily" className="h-6 px-2 text-xs">D</TabsTrigger>
-              <TabsTrigger value="weekly" className="h-6 px-2 text-xs">W</TabsTrigger>
-              <TabsTrigger value="monthly" className="h-6 px-2 text-xs">M</TabsTrigger>
-            </TabsList>
-          </Tabs>
+        <div className="flex flex-col items-end text-xs space-y-1 rounded-md bg-muted p-2">
+            {timeframes.map(tf => {
+                const trend = allTrends[tf];
+                const config = statusConfig[trend] || statusConfig["N/A"];
+                return (
+                    <div key={tf} className={cn("flex items-center gap-1.5 font-semibold", config.color)}>
+                        <span className="w-8 capitalize">{tf.charAt(0)}:</span>
+                        <span>{config.label}</span>
+                    </div>
+                )
+            })}
+        </div>
       </CardHeader>
       <CardContent className="flex-grow p-4 pt-0">
          <div className="flex items-baseline justify-between">
             <p className="mb-2 text-3xl font-bold text-primary">
                 {formatCurrency(stock.price)}
             </p>
-            <div
-                className={cn(
-                    "flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold",
-                    config.bgColor,
-                    config.color
-                )}
-                >
-                <config.icon className="h-4 w-4" />
-                <span>{config.label}</span>
-            </div>
         </div>
         <div className="h-[100px] w-full">
           <ResponsiveContainer width="100%" height="100%">
