@@ -111,7 +111,7 @@ export function StockCard({ ticker, onRemove }: StockCardProps) {
             timeframes.forEach(tf => {
                 const history = stockData.history[tf];
                 if (history && history.length > 0) {
-                    const currentPrice = history[history.length - 1];
+                    const currentPrice = stockData.price || history[history.length - 1];
                     const period = TIMEFRAME_PERIODS[tf];
                     const bands = calculateBollingerBands(history, period);
                     trends[tf] = determineTrend(currentPrice, bands);
@@ -123,13 +123,12 @@ export function StockCard({ ticker, onRemove }: StockCardProps) {
             setAllTrends(trends as AllTrends);
             
             const dailyHistory = stockData.history.daily;
-            const dailyPrice = dailyHistory[dailyHistory.length -1];
             const dailyBands = calculateBollingerBands(dailyHistory, TIMEFRAME_PERIODS.daily);
             
             setStock({
                 ticker,
                 name: stockData.name,
-                price: dailyPrice,
+                price: stockData.price || dailyHistory[dailyHistory.length -1],
                 bands: dailyBands,
                 status: trends.daily as TrendStatus,
                 priceHistory: dailyHistory,

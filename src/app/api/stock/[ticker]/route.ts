@@ -45,6 +45,7 @@ export async function GET(
 
     const stockData = {
       name: quote.longName || quote.shortName || ticker,
+      price: quote.regularMarketPrice,
       history: {
         daily: dailyData.reverse(),
         weekly: weeklyData.reverse(),

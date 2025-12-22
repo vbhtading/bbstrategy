@@ -15,6 +15,7 @@ export interface BollingerBands {
 
 export interface StockData {
   name: string;
+  price: number;
   history: {
     daily: number[];
     weekly: number[];
