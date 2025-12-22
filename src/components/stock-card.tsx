@@ -1,12 +1,14 @@
 
 "use client"
 import * as React from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   Eye,
   TrendingDown,
   TrendingUp,
   X,
+  BookOpen,
 } from "lucide-react";
 import {
   Area,
@@ -73,10 +75,12 @@ const statusConfig: Record<
 };
 
 const TIMEFRAME_PERIODS: Record<Timeframe, number> = {
-  daily: 20,
-  weekly: 10,
-  monthly: 5,
+  daily: 50,
+  weekly: 50,
+  monthly: 50,
 };
+
+const BOLLINGER_STD_DEV = 2;
 
 type AllTrends = {
     daily: TrendStatus;
@@ -97,7 +101,8 @@ export function StockCard({ ticker, onRemove }: StockCardProps) {
         try {
             const response = await fetch(`/api/stock/${ticker}`);
             if (!response.ok) {
-                throw new Error(`Failed to fetch data for ${ticker}`);
+                const errorData = await response.json();
+                throw new Error(errorData.error || `Failed to fetch data for ${ticker}`);
             }
             const stockData: StockData = await response.json();
 
@@ -113,7 +118,7 @@ export function StockCard({ ticker, onRemove }: StockCardProps) {
                 if (history && history.length > 0) {
                     const currentPrice = stockData.price || history[history.length - 1];
                     const period = TIMEFRAME_PERIODS[tf];
-                    const bands = calculateBollingerBands(history, period);
+                    const bands = calculateBollingerBands(history, period, BOLLINGER_STD_DEV);
                     trends[tf] = determineTrend(currentPrice, bands);
                 } else {
                     trends[tf] = 'N/A';
@@ -123,12 +128,12 @@ export function StockCard({ ticker, onRemove }: StockCardProps) {
             setAllTrends(trends as AllTrends);
             
             const dailyHistory = stockData.history.daily;
-            const dailyBands = calculateBollingerBands(dailyHistory, TIMEFRAME_PERIODS.daily);
+            const dailyBands = calculateBollingerBands(dailyHistory, TIMEFRAME_PERIODS.daily, BOLLINGER_STD_DEV);
             
             setStock({
                 ticker,
                 name: stockData.name,
-                price: stockData.price || dailyHistory[dailyHistory.length -1],
+                price: stockData.price,
                 bands: dailyBands,
                 status: trends.daily as TrendStatus,
                 priceHistory: dailyHistory,
@@ -277,7 +282,13 @@ export function StockCard({ ticker, onRemove }: StockCardProps) {
           </div>
         </div>
       </CardContent>
-      <CardFooter className="bg-card p-2 border-t">
+      <CardFooter className="bg-card p-2 border-t grid grid-cols-2 gap-2">
+        <Link href={`/strategy/${stock.ticker}`} passHref>
+           <Button variant="ghost" size="sm" className="w-full text-muted-foreground hover:bg-accent/10 hover:text-accent">
+                <BookOpen className="mr-2 h-4 w-4" />
+                Strategy
+            </Button>
+        </Link>
         <Button
           variant="ghost"
           size="sm"

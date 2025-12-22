@@ -19,7 +19,7 @@ function calculateStdDev(data: number[], period: number): number {
 
 export function calculateBollingerBands(
   data: number[],
-  period = 20,
+  period = 50,
   stdDevMultiplier = 2
 ): BollingerBands {
   if (data.length < period) {
