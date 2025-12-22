@@ -1,3 +1,4 @@
+
 "use client"
 import * as React from "react";
 import {
@@ -15,7 +16,7 @@ import {
   YAxis,
 } from "recharts";
 
-import type { StockInfo, TrendStatus, Timeframe } from "@/lib/types";
+import type { StockInfo, TrendStatus, Timeframe, StockData } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,7 +28,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { MOCK_STOCKS } from "@/lib/mock-data";
 import { calculateBollingerBands, determineTrend } from "@/lib/bollinger";
 import { Skeleton } from "./ui/skeleton";
 
@@ -87,40 +87,61 @@ type AllTrends = {
 export function StockCard({ ticker, onRemove }: StockCardProps) {
   const [stock, setStock] = React.useState<StockInfo | null>(null);
   const [allTrends, setAllTrends] = React.useState<AllTrends | null>(null);
-  
+  const [isLoading, setIsLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+
   React.useEffect(() => {
-    const stockData = MOCK_STOCKS[ticker];
-    if (!stockData) {
-      setStock(null);
-      return;
+    async function fetchStockData() {
+        setIsLoading(true);
+        setError(null);
+        try {
+            const response = await fetch(`/api/stock/${ticker}`);
+            if (!response.ok) {
+                throw new Error(`Failed to fetch data for ${ticker}`);
+            }
+            const stockData: StockData = await response.json();
+
+            if (!stockData || !stockData.history.daily.length) {
+                throw new Error(`No data returned for ${ticker}`);
+            }
+
+            const trends: Partial<AllTrends> = {};
+            const timeframes: Timeframe[] = ['daily', 'weekly', 'monthly'];
+            
+            timeframes.forEach(tf => {
+                const history = stockData.history[tf];
+                if (history && history.length > 0) {
+                    const currentPrice = history[history.length - 1];
+                    const period = TIMEFRAME_PERIODS[tf];
+                    const bands = calculateBollingerBands(history, period);
+                    trends[tf] = determineTrend(currentPrice, bands);
+                } else {
+                    trends[tf] = 'N/A';
+                }
+            });
+
+            setAllTrends(trends as AllTrends);
+            
+            const dailyHistory = stockData.history.daily;
+            const dailyPrice = dailyHistory[dailyHistory.length -1];
+            const dailyBands = calculateBollingerBands(dailyHistory, TIMEFRAME_PERIODS.daily);
+            
+            setStock({
+                ticker,
+                name: stockData.name,
+                price: dailyPrice,
+                bands: dailyBands,
+                status: trends.daily as TrendStatus,
+                priceHistory: dailyHistory,
+            });
+        } catch (e: any) {
+            setError(e.message);
+        } finally {
+            setIsLoading(false);
+        }
     }
 
-    const trends: Partial<AllTrends> = {};
-    const timeframes: Timeframe[] = ['daily', 'weekly', 'monthly'];
-    
-    timeframes.forEach(tf => {
-        const history = stockData.history[tf];
-        const currentPrice = history[history.length - 1];
-        const period = TIMEFRAME_PERIODS[tf];
-        const bands = calculateBollingerBands(history, period);
-        trends[tf] = determineTrend(currentPrice, bands);
-    });
-
-    setAllTrends(trends as AllTrends);
-    
-    // For main display, we'll use daily timeframe
-    const dailyHistory = stockData.history.daily;
-    const dailyPrice = dailyHistory[dailyHistory.length -1];
-    const dailyBands = calculateBollingerBands(dailyHistory, TIMEFRAME_PERIODS.daily);
-    
-    setStock({
-        ticker,
-        name: stockData.name,
-        price: dailyPrice,
-        bands: dailyBands,
-        status: trends.daily as TrendStatus,
-        priceHistory: dailyHistory,
-    });
+    fetchStockData();
   }, [ticker]);
 
 
@@ -130,11 +151,16 @@ export function StockCard({ ticker, onRemove }: StockCardProps) {
       currency: "USD",
     }).format(value);
 
-  if (!stock || !allTrends) {
+  if (isLoading) {
     return (
         <Card className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-sm transition-all duration-300 hover:shadow-lg p-4">
-            <Skeleton className="h-6 w-20" />
-            <Skeleton className="h-4 w-24 mt-1" />
+            <div className="flex justify-between items-start">
+              <div className="flex-grow">
+                <Skeleton className="h-6 w-20" />
+                <Skeleton className="h-4 w-24 mt-1" />
+              </div>
+              <Skeleton className="h-12 w-24" />
+            </div>
             <Skeleton className="mt-4 h-8 w-32" />
             <div className="mt-2 h-[100px] w-full">
                 <Skeleton className="h-full w-full"/>
@@ -145,6 +171,25 @@ export function StockCard({ ticker, onRemove }: StockCardProps) {
                 <Skeleton className="h-10 w-full" />
                 <Skeleton className="h-10 w-full" />
             </div>
+        </Card>
+    )
+  }
+
+  if(error || !stock || !allTrends) {
+    return (
+        <Card className="flex flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-destructive/50 bg-card p-6 shadow-sm">
+            <AlertTriangle className="h-8 w-8 text-destructive" />
+            <p className="mt-2 text-center font-semibold text-destructive">Error loading {ticker}</p>
+            <p className="mt-1 text-center text-xs text-muted-foreground">{error}</p>
+             <Button
+                variant="ghost"
+                size="sm"
+                className="mt-4 w-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                onClick={() => onRemove(ticker)}
+            >
+                <X className="mr-2 h-4 w-4" />
+                Remove
+            </Button>
         </Card>
     )
   }

@@ -1,8 +1,9 @@
+
 "use client";
 
 import * as React from "react";
 import { PlusCircle, Search } from "lucide-react";
-import { MOCK_STOCKS } from "@/lib/mock-data";
+import { POPULAR_STOCKS } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -11,6 +12,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useToast } from "@/hooks/use-toast";
 
 interface StockSearchProps {
   onAddStock: (ticker: string) => void;
@@ -20,17 +22,23 @@ interface StockSearchProps {
 export function StockSearch({ onAddStock, addedStocks }: StockSearchProps) {
   const [open, setOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
+  const { toast } = useToast();
 
-  const availableStocks = Object.keys(MOCK_STOCKS)
-    .filter((ticker) => !addedStocks.includes(ticker))
-    .filter((ticker) => {
-      const stock = MOCK_STOCKS[ticker];
+  const availableStocks = POPULAR_STOCKS
+    .filter((stock) => !addedStocks.includes(stock.ticker))
+    .filter((stock) => {
       const query = search.toLowerCase();
       return (
-        ticker.toLowerCase().includes(query) ||
+        stock.ticker.toLowerCase().includes(query) ||
         stock.name.toLowerCase().includes(query)
       );
     });
+
+  const handleSelectStock = (ticker: string) => {
+    onAddStock(ticker);
+    setSearch("");
+    setOpen(false);
+  }
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -53,20 +61,15 @@ export function StockSearch({ onAddStock, addedStocks }: StockSearchProps) {
         <ScrollArea className="h-[300px]">
           {availableStocks.length > 0 ? (
             <div className="p-1">
-              {availableStocks.map((ticker) => {
-                const stock = MOCK_STOCKS[ticker];
+              {availableStocks.map((stock) => {
                 return (
                   <div
-                    key={ticker}
-                    onClick={() => {
-                      onAddStock(ticker);
-                      setSearch("");
-                      setOpen(false);
-                    }}
+                    key={stock.ticker}
+                    onClick={() => handleSelectStock(stock.ticker)}
                     className="flex cursor-pointer items-center justify-between rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground"
                   >
                     <div>
-                      <p className="font-semibold">{ticker}</p>
+                      <p className="font-semibold">{stock.ticker}</p>
                       <p className="text-xs text-muted-foreground">{stock.name}</p>
                     </div>
                   </div>
