@@ -7,7 +7,6 @@ import { Logo } from "@/components/icons";
 import { StockCard } from "@/components/stock-card";
 import { StockSearch } from "@/components/stock-search";
 import { Skeleton } from "./ui/skeleton";
-import { POPULAR_STOCKS } from "@/lib/mock-data";
 
 function DashboardSkeleton() {
     return (
@@ -50,10 +49,9 @@ export function Dashboard() {
   const handleAddStock = (ticker: string) => {
     if (!trackedStocks.includes(ticker)) {
       setTrackedStocks((prev) => [...prev, ticker].sort());
-      const stock = POPULAR_STOCKS.find(s => s.ticker === ticker);
       toast({
         title: "Stock Added",
-        description: `${stock?.name || ticker} (${ticker}) has been added to your dashboard.`,
+        description: `${ticker} has been added to your dashboard.`,
       });
     } else {
         toast({
@@ -66,10 +64,9 @@ export function Dashboard() {
 
   const handleRemoveStock = (ticker: string) => {
     setTrackedStocks((prev) => prev.filter((t) => t !== ticker));
-    const stock = POPULAR_STOCKS.find(s => s.ticker === ticker);
      toast({
         title: "Stock Removed",
-        description: `${stock?.name || ticker} (${ticker}) has been removed from your dashboard.`,
+        description: `${ticker} has been removed from your dashboard.`,
       });
   };
 
