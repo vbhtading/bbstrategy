@@ -48,23 +48,25 @@ export async function GET(
 
     const ema100 = calculateEMA(closes, emaPeriod);
     const atr = calculateATR(highs, lows, closes, atrPeriod);
+    const bollingerBands = history.map((_, i) => {
+        const slice = closes.slice(0, i+1);
+        return calculateBollingerBands(slice, bBandsPeriod, bBandsStdDev);
+    });
 
     // Backtesting logic
     let inTrade = false;
     let entryPrice = 0;
     let trailingStop = 0;
-    const trades: { entry: number; exit: number; profit: number }[] = [];
+    const trades: { entry: number; exit: number; profit: number, return: number }[] = [];
     const profitHistory: { date: string, cumulativeProfit: number }[] = [];
     let cumulativeProfit = 0;
+    let peakProfit = 0;
+    let maxDrawdown = 0;
 
-    for (let i = bBandsPeriod; i < history.length; i++) {
+    for (let i = Math.max(bBandsPeriod, emaPeriod); i < history.length; i++) {
         const currentClose = closes[i];
         const currentDate = dates[i].toISOString().split('T')[0];
-        const currentHigh = highs[i];
-        const currentLow = lows[i];
-
-        const historySlice = closes.slice(0, i + 1);
-        const { upper: upperBand } = calculateBollingerBands(historySlice, bBandsPeriod, bBandsStdDev);
+        const { upper: upperBand } = bollingerBands[i];
 
         if (inTrade) {
             trailingStop = Math.max(trailingStop, currentClose - (atr[i] * atrMultiplier));
@@ -73,45 +75,48 @@ export async function GET(
                 // Exit condition
                 inTrade = false;
                 const profit = currentClose - entryPrice;
-                trades.push({ entry: entryPrice, exit: currentClose, profit });
+                const tradeReturn = profit / entryPrice;
+                trades.push({ entry: entryPrice, exit: currentClose, profit, return: tradeReturn });
                 cumulativeProfit += profit;
             }
         } else {
             // Entry condition
-            if (currentClose > upperBand) {
+            if (currentClose > upperBand && upperBand > 0) {
                 inTrade = true;
                 entryPrice = currentClose;
                 trailingStop = currentClose - (atr[i] * atrMultiplier);
             }
         }
-        profitHistory.push({ date: currentDate, cumulativeProfit });
+
+        const currentTotalProfit = cumulativeProfit + (inTrade ? currentClose - entryPrice : 0);
+        peakProfit = Math.max(peakProfit, currentTotalProfit);
+        const drawdown = (peakProfit - currentTotalProfit) / (peakProfit || 1);
+        maxDrawdown = Math.max(maxDrawdown, drawdown);
+
+        profitHistory.push({ date: currentDate, cumulativeProfit: currentTotalProfit });
     }
 
     // Calculate metrics
-    const profits = trades.map(t => t.profit);
-    const returns = trades.map(t => (t.exit - t.entry) / t.entry);
+    const returns = trades.map(t => t.return);
     const positiveReturns = returns.filter(r => r > 0);
     const negativeReturns = returns.filter(r => r < 0);
     
     const winCount = positiveReturns.length;
-    const lossCount = negativeReturns.length;
     const totalTrades = trades.length;
 
     const winPercentage = totalTrades > 0 ? (winCount / totalTrades) * 100 : 0;
     
-    const grossProfit = positiveReturns.reduce((sum, r) => sum + r, 0) * 100;
-    const grossLoss = Math.abs(negativeReturns.reduce((sum, r) => sum + r, 0) * 100);
+    const grossProfit = trades.filter(t=>t.profit > 0).reduce((sum, t) => sum + t.profit, 0);
+    const grossLoss = Math.abs(trades.filter(t=>t.profit < 0).reduce((sum, t) => sum + t.profit, 0));
 
     const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : Infinity;
 
-    // Assuming risk-free rate of 0 for simplicity. Adjust as needed.
-    const riskFreeRate = 0;
-    const sharpeRatio = calculateSharpeRatio(returns, riskFreeRate);
-    const sortinoRatio = calculateSortinoRatio(returns, riskFreeRate);
+    const riskFreeRate = 0.02; // Approx 2% annual risk-free rate
+    const sharpeRatio = calculateSharpeRatio(returns, riskFreeRate / 52); // Weekly risk-free rate
+    const sortinoRatio = calculateSortinoRatio(returns, riskFreeRate / 52);
     
-    const peakProfit = Math.max(...profitHistory.map(p => p.cumulativeProfit), 0);
-    const maxDrawdown = Math.abs(Math.min(...profitHistory.map(p => p.cumulativeProfit), 0));
-    const calmarRatio = calculateCalmarRatio(cumulativeProfit, maxDrawdown, 15);
+    const finalCumulativeProfit = trades.reduce((acc, trade) => acc + trade.profit, 0);
+    const calmarRatio = calculateCalmarRatio(finalCumulativeProfit / (entryPrice || 1), maxDrawdown, 15);
 
 
     return NextResponse.json({
@@ -119,7 +124,7 @@ export async function GET(
       totalTrades,
       winPercentage,
       profitFactor,
-      cumulativeProfit,
+      cumulativeProfit: finalCumulativeProfit,
       sharpeRatio,
       sortinoRatio,
       calmarRatio,

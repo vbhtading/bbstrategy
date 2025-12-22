@@ -10,9 +10,10 @@ import {
   Tooltip,
   CartesianGrid,
 } from "recharts";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { AlertTriangle, TrendingUp, TrendingDown, Percent, Hash, Target, Scale } from "lucide-react";
+import { AlertTriangle, TrendingUp, Hash, Target, Scale, Percent } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface BacktestResult {
   ticker: string;
@@ -26,14 +27,51 @@ interface BacktestResult {
   profitHistory: { date: string; cumulativeProfit: number }[];
 }
 
-function MetricCard({ title, value, icon: Icon }: { title: string; value: string; icon: React.ElementType }) {
+function MetricCard({ title, value, icon: Icon, description }: { title: string; value: string; icon: React.ElementType, description?: string }) {
     return (
-        <div className="rounded-lg bg-card p-4 shadow">
-            <div className="flex items-center justify-between">
-                <p className="text-sm font-medium text-muted-foreground">{title}</p>
-                <Icon className="h-5 w-5 text-muted-foreground" />
-            </div>
-            <p className="mt-2 text-2xl font-bold">{value}</p>
+        <Card className="bg-card/50">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
+                <Icon className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+                <div className="text-2xl font-bold">{value}</div>
+                {description && <p className="text-xs text-muted-foreground">{description}</p>}
+            </CardContent>
+        </Card>
+    )
+}
+
+function StrategyPageSkeleton() {
+    return (
+        <div className="space-y-6">
+            <Card>
+                <CardHeader>
+                    <Skeleton className="h-8 w-48" />
+                    <Skeleton className="h-4 w-64 mt-2" />
+                </CardHeader>
+                <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {[...Array(7)].map((_, i) => (
+                       <Card key={i} className="bg-card/50">
+                           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                               <Skeleton className="h-4 w-24" />
+                               <Skeleton className="h-4 w-4" />
+                           </CardHeader>
+                           <CardContent>
+                               <Skeleton className="h-7 w-32" />
+                           </CardContent>
+                       </Card>
+                    ))}
+                </CardContent>
+            </Card>
+            <Card>
+                <CardHeader>
+                    <Skeleton className="h-6 w-40" />
+                </CardHeader>
+                <CardContent>
+                    <Skeleton className="h-72 w-full" />
+                </CardContent>
+            </Card>
         </div>
     )
 }
@@ -67,7 +105,7 @@ export function StrategyClientPage({ ticker }: { ticker: string }) {
   }, [ticker]);
 
   if (isLoading) {
-    return <div>Loading backtest results...</div>;
+    return <StrategyPageSkeleton />;
   }
 
   if (error) {
@@ -96,12 +134,15 @@ export function StrategyClientPage({ ticker }: { ticker: string }) {
         <Card>
             <CardHeader>
                 <CardTitle className="text-2xl">Backtest Results for {result.ticker}</CardTitle>
+                 <CardDescription>
+                    Strategy: Enter on weekly close &gt; 50-week upper Bollinger Band. Exit on close &lt; 100-week EMA or trailing ATR(14, 1.8) stop.
+                </CardDescription>
             </CardHeader>
-            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                <MetricCard title="Cumulative Profit" value={formatCurrency(result.cumulativeProfit)} icon={TrendingUp} />
                <MetricCard title="Total Trades" value={result.totalTrades.toString()} icon={Hash} />
-               <MetricCard title="Win Percentage" value={`${formatNumber(result.winPercentage)}%`} icon={Target} />
-               <MetricCard title="Profit Factor" value={formatNumber(result.profitFactor)} icon={Scale} />
+               <MetricCard title="Win Rate" value={`${formatNumber(result.winPercentage)}%`} icon={Target} />
+               <MetricCard title="Profit Factor" value={isFinite(result.profitFactor) ? formatNumber(result.profitFactor) : "∞"} icon={Scale} />
                <MetricCard title="Sharpe Ratio" value={formatNumber(result.sharpeRatio)} icon={Percent} />
                <MetricCard title="Sortino Ratio" value={formatNumber(result.sortinoRatio)} icon={Percent} />
                <MetricCard title="Calmar Ratio" value={formatNumber(result.calmarRatio)} icon={Percent} />
@@ -110,7 +151,8 @@ export function StrategyClientPage({ ticker }: { ticker: string }) {
 
       <Card>
         <CardHeader>
-          <CardTitle>Cumulative Profit</CardTitle>
+          <CardTitle>Equity Curve</CardTitle>
+           <CardDescription>Cumulative profit over 15 years</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="h-72 w-full">
@@ -136,12 +178,14 @@ export function StrategyClientPage({ ticker }: { ticker: string }) {
                 <YAxis 
                     tickFormatter={(val) => formatCurrency(val)}
                     stroke="hsl(var(--muted-foreground))"
+                    domain={['auto', 'auto']}
                 />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: "hsl(var(--card))",
                     borderColor: "hsl(var(--border))",
                   }}
+                  labelFormatter={(label) => new Date(label).toLocaleDateString()}
                   formatter={(value: number) => [formatCurrency(value), "Cumulative Profit"]}
                 />
                 <Area
