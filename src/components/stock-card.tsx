@@ -15,7 +15,7 @@ import {
   YAxis,
 } from "recharts";
 
-import type { StockInfo, TrendStatus } from "@/lib/types";
+import type { StockInfo, TrendStatus, Timeframe } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,9 +27,13 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { MOCK_STOCKS } from "@/lib/mock-data";
+import { calculateBollingerBands, determineTrend } from "@/lib/bollinger";
+import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
+import { Skeleton } from "./ui/skeleton";
 
 interface StockCardProps {
-  stock: StockInfo;
+  ticker: string;
   onRemove: (ticker: string) => void;
 }
 
@@ -69,13 +73,39 @@ const statusConfig: Record<
   },
 };
 
-export function StockCard({ stock, onRemove }: StockCardProps) {
-  const config = statusConfig[stock.status] || statusConfig["N/A"];
-  
-  const chartData = stock.priceHistory.slice(-30).map((price, index) => ({
-    name: `Day ${index + 1}`,
-    price,
-  }));
+const TIMEFRAME_PERIODS: Record<Timeframe, number> = {
+  daily: 20,
+  weekly: 10,
+  monthly: 5,
+};
+
+export function StockCard({ ticker, onRemove }: StockCardProps) {
+  const [timeframe, setTimeframe] = React.useState<Timeframe>("daily");
+  const [stock, setStock] = React.useState<StockInfo | null>(null);
+
+  React.useEffect(() => {
+    const stockData = MOCK_STOCKS[ticker];
+    if (!stockData) {
+      setStock(null);
+      return;
+    }
+    const history = stockData.history[timeframe];
+    const currentPrice = history[history.length - 1];
+    const period = TIMEFRAME_PERIODS[timeframe];
+    
+    const bands = calculateBollingerBands(history, period);
+    const status = determineTrend(currentPrice, bands);
+
+    setStock({
+        ticker,
+        name: stockData.name,
+        price: currentPrice,
+        bands,
+        status,
+        priceHistory: history,
+    });
+  }, [ticker, timeframe]);
+
 
   const formatCurrency = (value: number) =>
     new Intl.NumberFormat("en-US", {
@@ -83,28 +113,67 @@ export function StockCard({ stock, onRemove }: StockCardProps) {
       currency: "USD",
     }).format(value);
 
+  if (!stock) {
+    return (
+        <Card className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-sm transition-all duration-300 hover:shadow-lg p-4">
+            <Skeleton className="h-6 w-20" />
+            <Skeleton className="h-4 w-24 mt-1" />
+            <Skeleton className="mt-4 h-8 w-32" />
+            <div className="mt-2 h-[100px] w-full">
+                <Skeleton className="h-full w-full"/>
+            </div>
+            <Skeleton className="my-4 h-px w-full" />
+             <div className="grid grid-cols-3 gap-2">
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+            </div>
+        </Card>
+    )
+  }
+
+  const config = statusConfig[stock.status] || statusConfig["N/A"];
+  
+  const chartData = stock.priceHistory.slice(-30).map((price, index) => ({
+    name: `Day ${index + 1}`,
+    price,
+  }));
+
   return (
     <Card className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-sm transition-all duration-300 hover:shadow-lg">
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4">
+      <CardHeader className="flex flex-row items-start justify-between space-y-0 p-4">
         <div>
           <CardTitle className="text-xl font-bold">{stock.ticker}</CardTitle>
           <CardDescription className="text-sm">{stock.name}</CardDescription>
         </div>
-        <div
-          className={cn(
-            "flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold",
-            config.bgColor,
-            config.color
-          )}
-        >
-          <config.icon className="h-4 w-4" />
-          <span>{config.label}</span>
-        </div>
+        <Tabs
+            value={timeframe}
+            onValueChange={(value) => setTimeframe(value as Timeframe)}
+            className="w-auto"
+          >
+            <TabsList className="grid w-full grid-cols-3 h-8 text-xs">
+              <TabsTrigger value="daily" className="h-6 px-2 text-xs">D</TabsTrigger>
+              <TabsTrigger value="weekly" className="h-6 px-2 text-xs">W</TabsTrigger>
+              <TabsTrigger value="monthly" className="h-6 px-2 text-xs">M</TabsTrigger>
+            </TabsList>
+          </Tabs>
       </CardHeader>
       <CardContent className="flex-grow p-4 pt-0">
-        <p className="mb-2 text-3xl font-bold text-primary">
-          {formatCurrency(stock.price)}
-        </p>
+         <div className="flex items-baseline justify-between">
+            <p className="mb-2 text-3xl font-bold text-primary">
+                {formatCurrency(stock.price)}
+            </p>
+            <div
+                className={cn(
+                    "flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold",
+                    config.bgColor,
+                    config.color
+                )}
+                >
+                <config.icon className="h-4 w-4" />
+                <span>{config.label}</span>
+            </div>
+        </div>
         <div className="h-[100px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={{ top: 5, right: 0, left: 0, bottom: 0 }}>

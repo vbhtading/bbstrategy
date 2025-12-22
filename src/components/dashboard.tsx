@@ -2,20 +2,11 @@
 
 import * as React from "react";
 import { useToast } from "@/hooks/use-toast";
-import { calculateBollingerBands, determineTrend } from "@/lib/bollinger";
 import { MOCK_STOCKS } from "@/lib/mock-data";
-import type { StockInfo, Timeframe } from "@/lib/types";
 import { Logo } from "@/components/icons";
 import { StockCard } from "@/components/stock-card";
 import { StockSearch } from "@/components/stock-search";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "./ui/skeleton";
-
-const TIMEFRAME_PERIODS: Record<Timeframe, number> = {
-  daily: 20,
-  weekly: 10,
-  monthly: 5,
-};
 
 function DashboardSkeleton() {
     return (
@@ -44,46 +35,16 @@ function DashboardSkeleton() {
 
 export function Dashboard() {
   const [isMounted, setIsMounted] = React.useState(false);
-  const [timeframe, setTimeframe] = React.useState<Timeframe>("daily");
   const [trackedStocks, setTrackedStocks] = React.useState<string[]>([
     "AAPL",
     "MSFT",
     "TSLA",
   ]);
-  const [stockData, setStockData] = React.useState<StockInfo[]>([]);
   const { toast } = useToast();
 
   React.useEffect(() => {
     setIsMounted(true);
   }, []);
-
-  React.useEffect(() => {
-    if (!isMounted) return;
-
-    const data: StockInfo[] = trackedStocks.map((ticker) => {
-      const stock = MOCK_STOCKS[ticker];
-      if (!stock) {
-        return null;
-      }
-      const history = stock.history[timeframe];
-      const currentPrice = history[history.length - 1];
-      const period = TIMEFRAME_PERIODS[timeframe];
-
-      const bands = calculateBollingerBands(history, period);
-      const status = determineTrend(currentPrice, bands);
-
-      return {
-        ticker,
-        name: stock.name,
-        price: currentPrice,
-        bands,
-        status,
-        priceHistory: history,
-      };
-    }).filter((s): s is StockInfo => s !== null);
-
-    setStockData(data);
-  }, [trackedStocks, timeframe, isMounted]);
 
   const handleAddStock = (ticker: string) => {
     if (!trackedStocks.includes(ticker)) {
@@ -122,28 +83,17 @@ export function Dashboard() {
         </div>
         <div className="flex w-full flex-col items-center gap-4 md:w-auto md:flex-row">
           <StockSearch onAddStock={handleAddStock} addedStocks={trackedStocks} />
-          <Tabs
-            value={timeframe}
-            onValueChange={(value) => setTimeframe(value as Timeframe)}
-            className="w-full md:w-auto"
-          >
-            <TabsList className="grid w-full grid-cols-3">
-              <TabsTrigger value="daily">Daily</TabsTrigger>
-              <TabsTrigger value="weekly">Weekly</TabsTrigger>
-              <TabsTrigger value="monthly">Monthly</TabsTrigger>
-            </TabsList>
-          </Tabs>
         </div>
       </header>
       
       {!isMounted ? (
         <DashboardSkeleton />
-      ) : stockData.length > 0 ? (
+      ) : trackedStocks.length > 0 ? (
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {stockData.map((stock) => (
+          {trackedStocks.map((ticker) => (
             <StockCard
-              key={stock.ticker}
-              stock={stock}
+              key={ticker}
+              ticker={ticker}
               onRemove={handleRemoveStock}
             />
           ))}
