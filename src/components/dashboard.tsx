@@ -2,11 +2,14 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
 import { Logo } from "@/components/icons";
 import { StockCard } from "@/components/stock-card";
 import { StockSearch } from "@/components/stock-search";
 import { Skeleton } from "./ui/skeleton";
+import { Button } from "./ui/button";
+import { Info } from "lucide-react";
 
 function DashboardSkeleton() {
     return (
@@ -83,6 +86,12 @@ export function Dashboard() {
         </div>
         <div className="flex w-full flex-col items-center gap-4 md:w-auto md:flex-row">
           <StockSearch onAddStock={handleAddStock} addedStocks={trackedStocks} />
+          <Link href="/about" passHref>
+            <Button variant="outline" className="w-full md:w-auto bg-card shadow-sm">
+                <Info className="mr-2 h-4 w-4" />
+                About
+            </Button>
+          </Link>
         </div>
       </header>
       
